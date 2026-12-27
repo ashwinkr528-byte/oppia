@@ -10,6 +10,7 @@ declare namespace google {
     function arrayToDataTable(data: any): any;
   }
   namespace charts {
+    function load(version: string, settings: {packages: string[]}): void;
     function setOnLoadCallback(callback: Function): void;
   }
 }

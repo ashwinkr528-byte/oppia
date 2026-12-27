@@ -20,6 +20,7 @@ import {Injectable, Renderer2, RendererFactory2} from '@angular/core';
 
 export enum KNOWN_SCRIPTS {
   DONORBOX = 'DONORBOX',
+  GOOGLE_CHARTS = 'GOOGLE_CHARTS',
   UNKNOWN = 'UNKNOWN',
   MATHJAX = 'MATHJAX',
   PENCILCODE = 'PENCILCODE',
@@ -67,6 +68,10 @@ export class InsertScriptService {
         case KNOWN_SCRIPTS.DONORBOX:
           scriptElement.src = 'https://donorbox.org/widget.js';
           scriptElement.setAttribute('paypalExpress', 'false');
+          scriptElement.async = true;
+          break;
+        case KNOWN_SCRIPTS.GOOGLE_CHARTS:
+          scriptElement.src = 'https://www.gstatic.com/charts/loader.js';
           scriptElement.async = true;
           break;
         case KNOWN_SCRIPTS.MATHJAX:

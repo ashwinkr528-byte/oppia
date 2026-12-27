@@ -253,6 +253,41 @@ describe('InsertScriptService', () => {
     expect(result).toBe(true);
   });
 
+  it('should load GOOGLE_CHARTS script correctly', (done: DoneFn) => {
+    const mockScriptElement: Partial<HTMLScriptElement> = {
+      onload: null,
+      onerror: null,
+      src: '',
+      setAttribute: () => {},
+    };
+
+    spyOn(document, 'createElement').and.returnValue(mockScriptElement);
+    spyOn(document.body, 'appendChild').and.callFake(
+      (script: HTMLScriptElement) => {
+        setTimeout(() => {
+          script.onload?.(new Event('load'));
+        }, 10);
+      }
+    );
+
+    let hasLoadCallbackRun = false;
+    const result = insertScriptService.loadScript(
+      KNOWN_SCRIPTS.GOOGLE_CHARTS,
+      () => {
+        if (hasLoadCallbackRun) {
+          return;
+        }
+        hasLoadCallbackRun = true;
+        expect(mockScriptElement.src).toContain(
+          'https://www.gstatic.com/charts/loader.js'
+        );
+        done();
+      }
+    );
+
+    expect(result).toBe(true);
+  });
+
   it('should insert script into html', (done: DoneFn) => {
     const mockScriptElement: Partial<HTMLScriptElement> = {
       onload: null,

@@ -29,6 +29,10 @@ import {
 } from '@angular/core/testing';
 import {FormsModule} from '@angular/forms';
 import {WindowDimensionsService} from 'services/contextual/window-dimensions.service';
+import {
+  InsertScriptService,
+  KNOWN_SCRIPTS,
+} from 'services/insert-script.service';
 import {PieChartComponent} from './pie-chart.component';
 
 describe('Pie Chart component', () => {
@@ -36,6 +40,7 @@ describe('Pie Chart component', () => {
   let fixture: ComponentFixture<PieChartComponent>;
   let resizeEvent = new EventEmitter();
   let mockedChart: google.visualization.PieChart;
+  let insertScriptService: jasmine.SpyObj<InsertScriptService>;
 
   class MockWindowDimensionsService {
     getResizeEvent() {
@@ -44,6 +49,9 @@ describe('Pie Chart component', () => {
   }
 
   beforeEach(waitForAsync(() => {
+    insertScriptService = jasmine.createSpyObj('InsertScriptService', [
+      'loadScript',
+    ]);
     TestBed.configureTestingModule({
       imports: [HttpClientTestingModule, FormsModule],
       declarations: [PieChartComponent],
@@ -51,6 +59,10 @@ describe('Pie Chart component', () => {
         {
           provide: WindowDimensionsService,
           useClass: MockWindowDimensionsService,
+        },
+        {
+          provide: InsertScriptService,
+          useValue: insertScriptService,
         },
       ],
       schemas: [NO_ERRORS_SCHEMA],
@@ -195,4 +207,100 @@ describe('Pie Chart component', () => {
 
     expect(component.redrawChart).toHaveBeenCalled();
   }));
+
+  it('should load Google Charts via InsertScriptService when google is not loaded', fakeAsync(() => {
+    let googleValue: unknown = undefined;
+    spyOnProperty(window, 'google').and.callFake(
+      () => googleValue as typeof google
+    );
+    const chartsLoadSpy = jasmine.createSpy('chartsLoad');
+    spyOn(component, 'redrawChart').and.stub();
+
+    insertScriptService.loadScript.and.callFake(
+      (_script: KNOWN_SCRIPTS, onLoadCb?: () => void) => {
+        // Verify callback is a safe no-op if google is still undefined.
+        onLoadCb?.();
+
+        googleValue = {
+          charts: {
+            load: chartsLoadSpy,
+            setOnLoadCallback: (callback: () => void) => {
+              (googleValue as Record<string, unknown>).visualization = {
+                PieChart: class Mockdraw {
+                  constructor(value: string) {}
+                  draw() {}
+                },
+              };
+              callback();
+            },
+          },
+        };
+        onLoadCb?.();
+        // Repeat callback invocation should not reload charts.
+        onLoadCb?.();
+        return true;
+      }
+    );
+
+    component.pieChart = {
+      nativeElement: null,
+    };
+    component.chart = null;
+    component.ngAfterViewInit();
+    tick();
+
+    expect(insertScriptService.loadScript).toHaveBeenCalledWith(
+      KNOWN_SCRIPTS.GOOGLE_CHARTS,
+      jasmine.any(Function)
+    );
+    expect(chartsLoadSpy).toHaveBeenCalledTimes(1);
+    expect(chartsLoadSpy).toHaveBeenCalledWith('current', {
+      packages: ['corechart'],
+    });
+    expect(component.redrawChart).toHaveBeenCalled();
+  }));
+
+  it('should skip loading script when google.visualization.PieChart is already available', fakeAsync(() => {
+    const chartsLoadSpy = jasmine.createSpy('chartsLoad');
+    spyOnProperty(window, 'google').and.returnValue({
+      visualization: {
+        PieChart: class Mockdraw {
+          constructor(value: string) {}
+          draw() {}
+        },
+      },
+      charts: {
+        load: chartsLoadSpy,
+        setOnLoadCallback: (callback: () => void) => {
+          callback();
+        },
+      },
+    } as unknown as typeof google);
+    spyOn(component, 'redrawChart').and.stub();
+
+    component.pieChart = {
+      nativeElement: null,
+    };
+    component.chart = null;
+    component.ngAfterViewInit();
+    tick();
+
+    expect(insertScriptService.loadScript).not.toHaveBeenCalled();
+    expect(chartsLoadSpy).not.toHaveBeenCalled();
+    expect(component.redrawChart).toHaveBeenCalled();
+  }));
+
+  it('should not throw in redrawChart when google is undefined or chart is uninitialized', () => {
+    const drawSpy = spyOn(mockedChart, 'draw');
+    spyOnProperty(window, 'google').and.returnValue(
+      undefined as unknown as typeof google
+    );
+
+    expect(() => component.redrawChart()).not.toThrowError();
+    expect(drawSpy).not.toHaveBeenCalled();
+
+    component.chart = null;
+    expect(() => component.redrawChart()).not.toThrowError();
+    expect(drawSpy).not.toHaveBeenCalled();
+  });
 });

@@ -27,6 +27,10 @@ import {
 } from '@angular/core';
 import {Subscription} from 'rxjs';
 import {WindowDimensionsService} from 'services/contextual/window-dimensions.service';
+import {
+  InsertScriptService,
+  KNOWN_SCRIPTS,
+} from 'services/insert-script.service';
 
 export type ChartLegendPosition =
   | 'bottom'
@@ -70,10 +74,17 @@ export class PieChartComponent implements OnInit, OnDestroy, AfterViewInit {
   chart!: google.visualization.PieChart;
   directiveSubscriptions = new Subscription();
 
-  constructor(private windowDimensionsService: WindowDimensionsService) {}
+  constructor(
+    private windowDimensionsService: WindowDimensionsService,
+    private insertScriptService: InsertScriptService
+  ) {}
 
   redrawChart(): void {
-    if (this.chart !== null) {
+    if (
+      this.chart &&
+      typeof google !== 'undefined' &&
+      google.visualization?.arrayToDataTable
+    ) {
       this.chart.draw(google.visualization.arrayToDataTable(this.data), {
         title: this.options.title,
         pieHole: this.options.pieHole,
@@ -97,18 +108,39 @@ export class PieChartComponent implements OnInit, OnDestroy, AfterViewInit {
     }
   }
 
-  ngAfterViewInit(): void {
-    // Need to wait for load statement in editor template to finish.
-    // https://stackoverflow.com/questions/42714876/
-    google.charts.setOnLoadCallback(() => {
-      if (!this.chart) {
-        setTimeout(() => {
+  private drawPieChart(): void {
+    if (!this.chart) {
+      setTimeout(() => {
+        if (
+          !this.chart &&
+          typeof google !== 'undefined' &&
+          google.visualization?.PieChart
+        ) {
           this.chart = new google.visualization.PieChart(
             this.pieChart.nativeElement
           );
           this.redrawChart();
-        });
+        }
+      });
+    }
+  }
+
+  ngAfterViewInit(): void {
+    if (typeof google !== 'undefined' && google.visualization?.PieChart) {
+      this.drawPieChart();
+      return;
+    }
+
+    let hasLoadedCharts = false;
+    this.insertScriptService.loadScript(KNOWN_SCRIPTS.GOOGLE_CHARTS, () => {
+      if (hasLoadedCharts || typeof google === 'undefined' || !google.charts) {
+        return;
       }
+      hasLoadedCharts = true;
+      google.charts.load('current', {packages: ['corechart']});
+      google.charts.setOnLoadCallback(() => {
+        this.drawPieChart();
+      });
     });
   }
 
